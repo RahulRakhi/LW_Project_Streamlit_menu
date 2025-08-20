@@ -1,0 +1,51 @@
+pipeline {
+    agent any
+    
+    environment {
+        DOCKERHUB_CREDENTIALS = 'dockerhub-creds-id'  // Jenkins stored credentials ID
+        DOCKER_IMAGE = 'your-dockerhub-username/my-flask-app'
+        IMAGE_TAG = "latest"
+    }
+    
+    stages {
+        stage('Checkout Code') {
+            steps {
+                git 'https://github.com/yourusername/your-flask-repo.git'
+            }
+        }
+        
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    dockerImage = docker.build("${DOCKER_IMAGE}:${IMAGE_TAG}")
+                }
+            }
+        }
+        
+        stage('Push to Docker Hub') {
+            steps {
+                script {
+                    docker.withRegistry('https://registry.hub.docker.com', DOCKERHUB_CREDENTIALS) {
+                        dockerImage.push()
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy') {
+            steps {
+                // Example deployment: SSH to your server and run docker commands
+                sshagent(['your-ssh-credentials-id']) {
+                    sh '''
+                    ssh -o StrictHostKeyChecking=no user@your-server << EOF
+                        docker pull ${DOCKER_IMAGE}:${IMAGE_TAG}
+                        docker stop flask_app_container || true
+                        docker rm flask_app_container || true
+                        docker run -d --name flask_app_container -p 5000:5000 ${DOCKER_IMAGE}:${IMAGE_TAG}
+                    EOF
+                    '''
+                }
+            }
+        }
+    }
+}
